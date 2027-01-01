@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LimFunk TV</string>
+    <string name="loading_playlist">Memuat daftar saluran…</string>
+    <string name="loading_stream">Menghubungkan siaran…</string>
+    <string name="channels_header">DAFTAR SALURAN</string>
+    <string name="categories_header">KATEGORI</string>
+    <string name="btn_refresh">Segarkan</string>
+    <string name="btn_retry">Coba Lagi</string>
+    <string name="btn_next_channel">Saluran Berikutnya</string>
+    <string name="btn_open_list">Daftar Saluran</string>
+    <string name="btn_prev">Sebelumnya</string>
+    <string name="btn_play_pause">Putar / Jeda</string>
+    <string name="btn_next">Berikutnya</string>
+    <string name="hint_remote">OK: Daftar Saluran  •  Atas/Bawah: Ganti Saluran  •  Kembali: Tutup</string>
+    <string name="status_live">LIVE</string>
+    <string name="status_paused">JEDA</string>
+    <string name="exit_prompt">Tekan Kembali sekali lagi untuk keluar dari LimFunk TV</string>
+    <string name="error_title">Tidak Dapat Memutar</string>
+    <string name="error_playlist_title">Gagal Memuat Playlist</string>
+    <string name="empty_channels">Tidak ada saluran pada kategori ini.</string>
+    <string name="cd_logo">Logo LimFunk TV</string>
+    <string name="cd_channel_logo">Logo saluran</string>
+</resources>
