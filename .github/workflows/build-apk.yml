@@ -1,4 +1,4 @@
-name: Build GPS TV APK
+name: Build LimFunk TV APK
 
 on:
   push:
@@ -33,9 +33,9 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Upload GPS TV Debug APK
+      - name: Upload LimFunk TV Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: GPS-TV-debug-apk
+          name: LimFunk-TV-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
