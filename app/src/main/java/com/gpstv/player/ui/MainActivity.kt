@@ -64,10 +64,14 @@ class MainActivity : AppCompatActivity() {
     private var selectedCategoryId: String = Category.ID_ALL
     private var currentChannel: Channel? = null
     private var stoppedWhilePlaying: Boolean = false
+    private var splashDone: Boolean = false
     private var lastBackPressedMs: Long = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private val hideOsdRunnable = Runnable { hideOsd() }
+    private val splashTimeoutRunnable = Runnable {
+        if (!splashDone) dismissSplash(markReady = false)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +79,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         hideSystemBars()
+        updateSplashProgress(15, getString(R.string.splash_init))
+        handler.postDelayed(splashTimeoutRunnable, SPLASH_MAX_WAIT_MS)
         configureLightweightGlide()
         repository = PlaylistRepository(this)
         selectedQualityMode = repository.getVideoQualityMode()
@@ -84,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         setupBackHandler()
         initPlayer()
         updateResolutionButton()
+        updateSplashProgress(35, getString(R.string.splash_init))
 
         loadPlaylist(forceRefresh = false)
     }
@@ -244,6 +251,9 @@ class MainActivity : AppCompatActivity() {
                                 hideLoading()
                                 hideError()
                                 updatePlayPauseUi()
+                                if (!splashDone) {
+                                    dismissSplash(markReady = true)
+                                }
                             }
                             Player.STATE_ENDED -> {
                                 hideLoading()
@@ -261,6 +271,7 @@ class MainActivity : AppCompatActivity() {
 
                     override fun onPlayerError(error: PlaybackException) {
                         hideLoading()
+                        if (!splashDone) dismissSplash(markReady = false)
                         val detail = error.localizedMessage ?: "Kesalahan pemutaran"
                         showError(
                             title = getString(R.string.error_title),
@@ -272,7 +283,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadPlaylist(forceRefresh: Boolean) {
-        showLoading(getString(R.string.loading_playlist))
+        if (!splashDone) {
+            updateSplashProgress(60, getString(R.string.splash_loading_playlist))
+        } else {
+            showLoading(getString(R.string.loading_playlist))
+        }
         hideError()
 
         lifecycleScope.launch {
@@ -306,7 +321,12 @@ class MainActivity : AppCompatActivity() {
                         val initial = allChannels.firstOrNull { it.id == lastId }
                             ?: allChannels.firstOrNull()
                         if (initial != null) {
+                            if (!splashDone) {
+                                updateSplashProgress(85, getString(R.string.splash_connecting))
+                            }
                             playChannel(initial)
+                        } else if (!splashDone) {
+                            dismissSplash(markReady = false)
                         }
                     } else {
                         // Tetap pertahankan saluran aktif jika sedang refresh
@@ -316,6 +336,7 @@ class MainActivity : AppCompatActivity() {
 
                 is PlaylistRepository.LoadResult.Error -> {
                     hideLoading()
+                    if (!splashDone) dismissSplash(markReady = false)
                     binding.tvDrawerMeta.text = "Playlist tidak tersedia"
                     showError(
                         title = getString(R.string.error_playlist_title),
@@ -574,12 +595,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLoading(message: String) {
+        if (!splashDone) return
         binding.tvLoadingMessage.text = message
         binding.loadingOverlay.visibility = View.VISIBLE
     }
 
     private fun hideLoading() {
         binding.loadingOverlay.visibility = View.GONE
+    }
+
+    private fun updateSplashProgress(progress: Int, statusText: String) {
+        val clamped = progress.coerceIn(0, 100)
+        binding.pbSplash.progress = clamped
+        binding.tvSplashPercent.text = "$clamped%"
+        binding.tvSplashStatus.text = statusText
+    }
+
+    private fun dismissSplash(markReady: Boolean) {
+        if (splashDone) return
+        splashDone = true
+        handler.removeCallbacks(splashTimeoutRunnable)
+        if (markReady) {
+            updateSplashProgress(100, getString(R.string.splash_ready))
+        }
+        binding.splashOverlay.animate()
+            .alpha(0f)
+            .setDuration(280L)
+            .withEndAction {
+                binding.splashOverlay.visibility = View.GONE
+                binding.splashOverlay.alpha = 1f
+            }
+            .start()
     }
 
     private fun showError(title: String, message: String) {
@@ -599,6 +645,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (event == null) return super.onKeyDown(keyCode, event)
+
+        // Abaikan tombol navigasi saat splash screen awal masih berjalan (tetap izinkan Back)
+        if (!splashDone && keyCode != KeyEvent.KEYCODE_BACK) {
+            return true
+        }
 
         // Biarkan D-pad bekerja normal di dalam drawer atau dialog error
         if (isDrawerOpen() || binding.errorOverlay.visibility == View.VISIBLE) {
@@ -690,6 +741,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        binding.splashOverlay.animate().cancel()
         player?.release()
         player = null
         trackSelector = null
@@ -698,6 +750,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val OSD_AUTO_HIDE_MS = 4500L
+        private const val SPLASH_MAX_WAIT_MS = 6000L
         private const val MIN_BUFFER_MS = 10_000
         private const val MAX_BUFFER_MS = 20_000
         private const val BUFFER_FOR_PLAYBACK_MS = 2_000

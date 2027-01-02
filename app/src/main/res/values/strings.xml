@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LimFunk TV</string>
+    <string name="splash_subtitle">ANDROID TV STREAMING</string>
+    <string name="splash_init">Menyiapkan aplikasi…</string>
+    <string name="splash_loading_playlist">Memuat daftar saluran…</string>
+    <string name="splash_connecting">Menghubungkan siaran…</string>
+    <string name="splash_ready">Siap ditonton!</string>
     <string name="loading_playlist">Memuat daftar saluran…</string>
     <string name="loading_stream">Menghubungkan siaran…</string>
     <string name="channels_header">DAFTAR SALURAN</string>
