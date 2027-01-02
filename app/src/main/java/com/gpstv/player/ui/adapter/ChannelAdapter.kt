@@ -5,6 +5,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DecodeFormat
+import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.gpstv.player.R
 import com.gpstv.player.data.model.Channel
 import com.gpstv.player.databinding.ItemChannelBinding
@@ -63,6 +65,9 @@ class ChannelAdapter(
             if (!item.logoUrl.isNullOrBlank()) {
                 Glide.with(binding.ivChannelLogo)
                     .load(item.logoUrl)
+                    .override(96, 72)
+                    .format(DecodeFormat.PREFER_RGB_565)
+                    .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
                     .placeholder(R.drawable.ic_tv_placeholder)
                     .error(R.drawable.ic_tv_placeholder)
                     .into(binding.ivChannelLogo)

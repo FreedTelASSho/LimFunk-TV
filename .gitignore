@@ -1,0 +1,29 @@
+# Gradle & Android build artifacts
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local environment & IDE files
+local.properties
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Keystores & signing secrets (jangan pernah unggah ke GitHub!)
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+
+# Generated APKs / AABs
+*.apk
+*.aab
+
+# OS metadata
+.DS_Store
+Thumbs.db

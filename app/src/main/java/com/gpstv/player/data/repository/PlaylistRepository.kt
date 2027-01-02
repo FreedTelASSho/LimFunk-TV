@@ -139,6 +139,12 @@ class PlaylistRepository(context: Context) {
 
     fun getLastChannelId(): String? = prefs.getString(KEY_LAST_CHANNEL_ID, null)
 
+    fun saveVideoQualityMode(mode: Int) {
+        prefs.edit().putInt(KEY_VIDEO_QUALITY_MODE, mode).apply()
+    }
+
+    fun getVideoQualityMode(): Int = prefs.getInt(KEY_VIDEO_QUALITY_MODE, VIDEO_QUALITY_AUTO)
+
     private fun isCacheFresh(): Boolean {
         if (!cacheFile.exists() || cacheFile.length() == 0L) return false
         val savedAt = prefs.getLong(KEY_CACHE_SAVED_MS, 0L)
@@ -186,8 +192,12 @@ class PlaylistRepository(context: Context) {
         private const val PREFS_NAME = "limfunk_tv_prefs"
         private const val KEY_CACHE_SAVED_MS = "playlist_cache_saved_ms"
         private const val KEY_LAST_CHANNEL_ID = "last_channel_id"
+        private const val KEY_VIDEO_QUALITY_MODE = "video_quality_mode"
         private const val CACHE_FILE_NAME = "cached_playlist.m3u"
         private const val BUNDLED_PLAYLIST_ASSET = "playlist_fta.m3u"
         private const val CACHE_TTL_MS = 30 * 60 * 1000L
+
+        const val VIDEO_QUALITY_AUTO = -1
+        const val VIDEO_QUALITY_MAX = 0
     }
 }

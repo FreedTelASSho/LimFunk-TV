@@ -11,8 +11,8 @@ android {
         applicationId = "com.limfunktv.player"
         minSdk = 23
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.0.3"
 
         // URL playlist statis jarak jauh (opsional, tidak bisa diganti dari UI).
         // Jika dikosongkan, aplikasi otomatis memuat playlist bawaan yang bersih

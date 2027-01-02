@@ -1,5 +1,6 @@
 package com.gpstv.player.ui
 
+import android.content.ComponentCallbacks2
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -9,21 +10,32 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
+import com.bumptech.glide.GlideBuilder
+import com.bumptech.glide.load.DecodeFormat
+import com.bumptech.glide.load.engine.DiskCacheStrategy
+import com.bumptech.glide.load.engine.bitmap_recycle.LruBitmapPool
+import com.bumptech.glide.load.engine.cache.InternalCacheDiskCacheFactory
+import com.bumptech.glide.load.engine.cache.LruResourceCache
+import com.bumptech.glide.request.RequestOptions
 import com.gpstv.player.BuildConfig
 import com.gpstv.player.R
 import com.gpstv.player.data.model.Category
@@ -34,6 +46,7 @@ import com.gpstv.player.network.HttpClientProvider
 import com.gpstv.player.ui.adapter.CategoryAdapter
 import com.gpstv.player.ui.adapter.ChannelAdapter
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -43,11 +56,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var channelAdapter: ChannelAdapter
 
     private var player: ExoPlayer? = null
+    private var trackSelector: DefaultTrackSelector? = null
+    private var selectedQualityMode: Int = PlaylistRepository.VIDEO_QUALITY_AUTO
     private var allChannels: List<Channel> = emptyList()
     private var categories: List<Category> = emptyList()
     private var filteredChannels: List<Channel> = emptyList()
     private var selectedCategoryId: String = Category.ID_ALL
     private var currentChannel: Channel? = null
+    private var stoppedWhilePlaying: Boolean = false
     private var lastBackPressedMs: Long = 0L
 
     private val handler = Handler(Looper.getMainLooper())
@@ -59,12 +75,15 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         hideSystemBars()
+        configureLightweightGlide()
         repository = PlaylistRepository(this)
+        selectedQualityMode = repository.getVideoQualityMode()
 
         setupRecyclerViews()
         setupClickListeners()
         setupBackHandler()
         initPlayer()
+        updateResolutionButton()
 
         loadPlaylist(forceRefresh = false)
     }
@@ -108,6 +127,9 @@ class MainActivity : AppCompatActivity() {
         binding.btnOpenDrawer.setOnClickListener {
             hideOsd()
             openDrawer()
+        }
+        binding.btnResolution.setOnClickListener {
+            showResolutionDialog()
         }
         binding.btnRefreshPlaylist.setOnClickListener {
             loadPlaylist(forceRefresh = true)
@@ -161,17 +183,55 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun configureLightweightGlide() {
+        if (glideConfigured) return
+        synchronized(MainActivity::class.java) {
+            if (glideConfigured) return
+            try {
+                val builder = GlideBuilder()
+                    .setMemoryCache(LruResourceCache(GLIDE_MEMORY_CACHE_BYTES))
+                    .setBitmapPool(LruBitmapPool(GLIDE_BITMAP_POOL_BYTES))
+                    .setDiskCache(InternalCacheDiskCacheFactory(applicationContext, GLIDE_DISK_CACHE_BYTES))
+                    .setDefaultRequestOptions(
+                        RequestOptions().format(DecodeFormat.PREFER_RGB_565)
+                    )
+                Glide.init(applicationContext, builder)
+            } catch (_: Exception) {
+                // Abaikan jika Glide sudah diinisialisasi lebih dulu oleh sistem/proses
+            }
+            glideConfigured = true
+        }
+    }
+
     @OptIn(UnstableApi::class)
     private fun initPlayer() {
         val dataSourceFactory = OkHttpDataSource.Factory(HttpClientProvider.client)
             .setUserAgent(BuildConfig.APP_USER_AGENT)
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val selector = DefaultTrackSelector(this)
+        trackSelector = selector
+
+        // Buffer ramping khusus Live TV STB RAM 2 GB (bukan default 50 detik Media3)
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                MIN_BUFFER_MS,
+                MAX_BUFFER_MS,
+                BUFFER_FOR_PLAYBACK_MS,
+                BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
+            )
+            .setTargetBufferBytes(TARGET_BUFFER_BYTES)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .setBackBuffer(0, false)
+            .build()
 
         player = ExoPlayer.Builder(this)
+            .setTrackSelector(selector)
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
             .also { exo ->
                 binding.playerView.player = exo
+                applyVideoQuality(selectedQualityMode, save = false)
                 exo.addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         when (playbackState) {
@@ -345,6 +405,9 @@ class MainActivity : AppCompatActivity() {
         if (!channel.logoUrl.isNullOrBlank()) {
             Glide.with(binding.ivOsdLogo)
                 .load(channel.logoUrl)
+                .override(128, 96)
+                .format(DecodeFormat.PREFER_RGB_565)
+                .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
                 .placeholder(R.drawable.ic_tv_placeholder)
                 .error(R.drawable.ic_tv_placeholder)
                 .into(binding.ivOsdLogo)
@@ -362,6 +425,118 @@ class MainActivity : AppCompatActivity() {
         binding.tvOsdStatus.text = getString(
             if (playing) R.string.status_live else R.string.status_paused
         )
+    }
+
+    private fun showResolutionDialog() {
+        val available = getAvailableVideoBitratesByHeight()
+        val heights = (PRESET_HEIGHTS + available.keys).distinct().sorted()
+
+        val modes = mutableListOf(PlaylistRepository.VIDEO_QUALITY_AUTO)
+        val labels = mutableListOf(getString(R.string.resolution_auto_label))
+
+        for (height in heights) {
+            modes.add(height)
+            val bitrate = available[height]
+            val suffix = when {
+                bitrate != null && bitrate > 0 -> {
+                    val mbps = String.format(Locale.US, "%.1f Mbps", bitrate / 1_000_000.0)
+                    " • $mbps"
+                }
+                available.containsKey(height) -> " • Tersedia"
+                else -> " (Batas Maks)"
+            }
+            labels.add("${height}p$suffix")
+        }
+
+        modes.add(PlaylistRepository.VIDEO_QUALITY_MAX)
+        labels.add(getString(R.string.resolution_max_label))
+
+        val checkedIndex = modes.indexOf(selectedQualityMode).coerceAtLeast(0)
+
+        AlertDialog.Builder(this, R.style.Theme_GpsTv_Dialog)
+            .setTitle(R.string.resolution_dialog_title)
+            .setSingleChoiceItems(labels.toTypedArray(), checkedIndex) { dialog, which ->
+                val chosenMode = modes[which]
+                applyVideoQuality(chosenMode, save = true)
+                dialog.dismiss()
+
+                if (chosenMode > 0 && available.size == 1) {
+                    val onlyHeight = available.keys.first()
+                    if (onlyHeight != chosenMode) {
+                        Toast.makeText(
+                            this,
+                            getString(R.string.resolution_single_notice, onlyHeight),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@setSingleChoiceItems
+                    }
+                }
+
+                val feedback = when (chosenMode) {
+                    PlaylistRepository.VIDEO_QUALITY_AUTO -> "Resolusi: Otomatis (Adaptif)"
+                    PlaylistRepository.VIDEO_QUALITY_MAX -> "Resolusi: Maksimal (Sumber)"
+                    else -> "Batas resolusi: ${chosenMode}p"
+                }
+                Toast.makeText(this, feedback, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton(R.string.btn_close, null)
+            .show()
+    }
+
+    private fun applyVideoQuality(mode: Int, save: Boolean) {
+        selectedQualityMode = mode
+        if (save) {
+            repository.saveVideoQualityMode(mode)
+        }
+        updateResolutionButton()
+
+        val exo = player ?: return
+        val builder = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+            .clearVideoSizeConstraints()
+
+        when (mode) {
+            PlaylistRepository.VIDEO_QUALITY_AUTO -> {
+                builder.setForceHighestSupportedBitrate(false)
+            }
+            PlaylistRepository.VIDEO_QUALITY_MAX -> {
+                builder.setForceHighestSupportedBitrate(true)
+            }
+            else -> {
+                // Membatasi resolusi maksimum namun tetap boleh turun otomatis saat bandwidth drop
+                builder
+                    .setMaxVideoSize(Int.MAX_VALUE, mode)
+                    .setForceHighestSupportedBitrate(false)
+            }
+        }
+        exo.trackSelectionParameters = builder.build()
+    }
+
+    private fun updateResolutionButton() {
+        binding.btnResolution.text = when (selectedQualityMode) {
+            PlaylistRepository.VIDEO_QUALITY_AUTO -> getString(R.string.resolution_auto)
+            PlaylistRepository.VIDEO_QUALITY_MAX -> getString(R.string.resolution_max)
+            else -> "${selectedQualityMode}p"
+        }
+    }
+
+    private fun getAvailableVideoBitratesByHeight(): Map<Int, Int> {
+        val result = sortedMapOf<Int, Int>()
+        val tracks = player?.currentTracks ?: return result
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_VIDEO) continue
+            for (i in 0 until group.length) {
+                if (!group.isTrackSupported(i)) continue
+                val format = group.getTrackFormat(i)
+                if (format.height > 0) {
+                    val existing = result[format.height] ?: 0
+                    if (format.bitrate > existing) {
+                        result[format.height] = format.bitrate
+                    }
+                }
+            }
+        }
+        return result
     }
 
     private fun openDrawer() {
@@ -489,24 +664,51 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (currentChannel != null) {
-            player?.playWhenReady = true
+        if (stoppedWhilePlaying) {
+            stoppedWhilePlaying = false
+            currentChannel?.let { playChannel(it) }
         }
     }
 
     override fun onStop() {
         super.onStop()
-        player?.playWhenReady = false
+        val exo = player
+        stoppedWhilePlaying = currentChannel != null && exo?.playWhenReady == true
+        exo?.playWhenReady = false
+        exo?.stop()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (glideConfigured) {
+            Glide.get(this).trimMemory(level)
+            if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+                Glide.get(this).clearMemory()
+            }
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
+        trackSelector = null
         super.onDestroy()
     }
 
     companion object {
         private const val OSD_AUTO_HIDE_MS = 4500L
+        private const val MIN_BUFFER_MS = 10_000
+        private const val MAX_BUFFER_MS = 20_000
+        private const val BUFFER_FOR_PLAYBACK_MS = 2_000
+        private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 4_000
+        private const val TARGET_BUFFER_BYTES = 12 * 1024 * 1024
+        private const val GLIDE_MEMORY_CACHE_BYTES = 8L * 1024L * 1024L
+        private const val GLIDE_BITMAP_POOL_BYTES = 6L * 1024L * 1024L
+        private const val GLIDE_DISK_CACHE_BYTES = 32L * 1024L * 1024L
+        private val PRESET_HEIGHTS = listOf(240, 360, 480, 720, 1080)
+
+        @Volatile
+        private var glideConfigured = false
     }
 }

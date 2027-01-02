@@ -11,4 +11,14 @@
         <item name="colorSecondary">@color/gps_accent_orange</item>
         <item name="colorSurface">@color/gps_panel_surface</item>
     </style>
+
+    <style name="Theme.GpsTv.Dialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_error_card</item>
+        <item name="android:textColorPrimary">@color/gps_text_primary</item>
+        <item name="android:textColorSecondary">@color/gps_text_secondary</item>
+        <item name="android:textColorAlertDialogListItem">@color/gps_text_primary</item>
+        <item name="colorAccent">@color/gps_accent_orange</item>
+        <item name="colorControlActivated">@color/gps_accent_orange</item>
+        <item name="colorControlNormal">@color/gps_text_secondary</item>
+    </style>
 </resources>
